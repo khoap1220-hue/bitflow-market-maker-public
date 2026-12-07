@@ -3,7 +3,8 @@ import { startMetricsServer } from './api';
 import { runCashOut } from './cashout';
 import { clearPidFile, writePidFile } from './pid';
 import { fetchTokens, probeBff, resolvePoolId } from './bitflow';
-import { CONFIG, hydrateTokenMetadata } from './config';
+import { CONFIG, EXPLICIT_ENV_ARG, hydrateTokenMetadata } from './config';
+import { validateStartupEnv } from './startup';
 import { broadcastLiquidity, prepareAddLiquidity, prepareWithdrawLiquidity } from './liquidity';
 import { logError, logInfo, logWarn } from './logger';
 import { initMetrics, recordTick } from './metrics';
@@ -199,6 +200,26 @@ const main = async (): Promise<void> => {
   logInfo(
     `[index] starting environment="${CONFIG.ENVIRONMENT_TYPE}" mode="${CONFIG.EXECUTION_MODE}" pool="${CONFIG.POOL_ID || 'unset'}" strategy="${CONFIG.POOL_STRATEGY}" profile="${CONFIG.POOL_PROFILE || 'default'}" env_file="${CONFIG.ENV_FILE}" signer="${CONFIG.SIGNER_ADDRESS || 'unset'}"`,
   );
+
+  const needsPool =
+    !process.argv.includes('--sbtc-withdraw') && !process.argv.includes('--usdcx-withdraw');
+  const startup = validateStartupEnv({
+    poolProfile: CONFIG.POOL_PROFILE,
+    envFile: CONFIG.ENV_FILE,
+    explicitEnv: EXPLICIT_ENV_ARG,
+    poolId: CONFIG.POOL_ID,
+    executionMode: CONFIG.EXECUTION_MODE,
+    signerAddress: CONFIG.SIGNER_ADDRESS,
+    needsPool,
+  });
+  if (!startup.ok) {
+    logError(`[index] startup_config_error ${startup.error}`);
+    process.exitCode = 1;
+    return;
+  }
+  if (startup.dryRunNotice) {
+    logInfo(`[index] ${startup.dryRunNotice}`);
+  }
 
   // Fail loud and early if the signing key doesn't match the configured address.
   if (CONFIG.EXECUTION_MODE === 'live') {

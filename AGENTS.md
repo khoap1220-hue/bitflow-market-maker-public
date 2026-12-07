@@ -6,7 +6,9 @@
 npm run build      # Compile TypeScript to dist/
 npm run typecheck  # Type-check without emitting (fast feedback)
 npm test           # Run the vitest suite once
-npm run tick -- --pool sbtc   # Single tick (dry-run friendly)
+cp .env.sbtc.example .env.sbtc && cp .env.stx.example .env.stx   # Copy pair env templates (wallet-free dry_run works out of the box)
+npm run tick -- --pool sbtc   # Single tick (dry-run friendly; no wallet or SIGNER_KEY required)
+npm run tick -- --pool stx    # Single tick on STX/USDCx (dry-run friendly)
 npm run dev -- --pool sbtc    # Loop with auto-reload
 npm start -- --pool sbtc      # Compiled loop (prefer `node dist/index.js`)
 npm run ui         # Local app at http://127.0.0.1:5191. See "Setting up the app" below.
@@ -21,7 +23,7 @@ When a user has just downloaded this repo and asks you to set it up, get the app
 1. Check Node: `node -v` must be 20 or newer. If it is older or missing, install Node 22 (for example `nvm install 22 && nvm use 22`).
 2. From the repo root, run `npm install`.
 3. Run `npm run ui` and leave it running in the background. On first run it installs `ui/` dependencies itself.
-4. Wait for `Bitflow Market Maker is running: http://127.0.0.1:5191`, then confirm with `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5191/api/fleet` (expect `200`).
+4. Wait for `Bitflow Market Maker is running: http://127.0.0.1:5191`, then confirm with `node -e "fetch('http://127.0.0.1:5191/api/fleet').then(r => console.log(r.status))"` (expect `200`; works on Linux, macOS, and Windows PowerShell).
 5. Tell the user to open http://127.0.0.1:5191. There is no login. Preview bots with fake funds are already running, so the page is useful immediately.
 
 Do not create a real bot, go live, or fund a wallet unless the user asks. If port 5191 or 4173 is taken, set `CONSOLE_PAGE_PORT` / `CONSOLE_API_PORT`.

@@ -1,4 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { execFileSync } from 'child_process';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
+import { userInfo } from 'os';
 import { dirname, isAbsolute, resolve, sep } from 'path';
 
 export const readEnv = (text: string): Record<string, string> => {
@@ -40,13 +42,48 @@ export const readEnvFile = (file: string): Record<string, string> => {
 
 // Env files hold SIGNER_KEY. `mode` only applies when the file is created, so
 // chmod as well to tighten a file that already existed with the default 0644.
-export const writeSecretFile = (file: string, text: string): void => {
-  writeFileSync(file, text, { mode: 0o600 });
+// On Windows NTFS, chmodSync cannot clear 0o066 group/other bits, so strip
+// inherited ACLs and grant full control exclusively to the current user.
+export const tightenSecretFile = (file: string): void => {
+  if (!existsSync(file)) return;
   chmodSync(file, 0o600);
+  if (process.platform === 'win32') {
+    try {
+      const user = userInfo().username;
+      execFileSync('icacls', [file, '/inheritance:r', '/grant:r', `${user}:F`], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+    } catch {
+      // Non-NTFS volumes do not support icacls ACLs.
+    }
+  }
 };
 
-export const tightenSecretFile = (file: string): void => {
-  if (existsSync(file)) chmodSync(file, 0o600);
+export const writeSecretFile = (file: string, text: string): void => {
+  writeFileSync(file, text, { mode: 0o600 });
+  tightenSecretFile(file);
+};
+
+export const isSecretFilePrivate = (file: string): boolean => {
+  if (!existsSync(file)) return false;
+  if (process.platform !== 'win32') {
+    return (statSync(file).mode & 0o777) === 0o600;
+  }
+  try {
+    const out = execFileSync('icacls', [file], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
+    const body = out.slice(file.length).split(/\r?\n\r?\n/)[0] || '';
+    const hasInherited = /\(I\)/i.test(body);
+    const hasBroadGroup = /\b(Everyone|BUILTIN\\Users|Authenticated Users):/i.test(body);
+    const user = userInfo().username.toLowerCase();
+    return !hasInherited && !hasBroadGroup && body.toLowerCase().includes(`${user}:(f)`);
+  } catch {
+    return false;
+  }
 };
 
 export const writeEnvUpdates = (file: string, updates: Record<string, string>): void => {

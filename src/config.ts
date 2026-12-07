@@ -19,6 +19,7 @@ const readArg = (name: string): string | undefined => {
 };
 
 const POOL_PROFILE = readArg('--pool') || process.env.POOL_PROFILE || '';
+export const EXPLICIT_ENV_ARG = Boolean(readArg('--env') || process.env.ENV_FILE);
 const resolveEnvFile = (): string => {
   const explicit = readArg('--env') || process.env.ENV_FILE;
   if (explicit) {
@@ -29,7 +30,7 @@ const resolveEnvFile = (): string => {
 };
 
 const ENV_FILE = resolveEnvFile();
-dotenvConfig({ path: ENV_FILE });
+dotenvConfig({ path: ENV_FILE, quiet: true });
 
 export type ExecutionMode = 'dry_run' | 'live';
 export type PostConditionModeName = 'allow' | 'deny';
